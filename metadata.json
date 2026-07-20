@@ -1,0 +1,6 @@
+{
+  "name": "Cinematic Story Experience",
+  "description": "An interactive cinematic web experience with beautiful animations, particle effects, and storytelling features.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
