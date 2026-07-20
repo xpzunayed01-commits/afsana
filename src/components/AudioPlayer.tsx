@@ -9,11 +9,11 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
   const audioContextRef = useRef<AudioContext | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
 
-  // PLACEHOLDER: Replace this URL with your custom song URL
-  // Example: "/music/story_bg.mp3" or an external link
-  const AUDIO_SOURCE = "https://assets.mixkit.co/music/preview/mixkit-beautiful-dream-493.mp3"; 
+  // Stable audio source from Pixabay
+  const AUDIO_SOURCE = "https://cdn.pixabay.com/audio/2024/02/22/audio_2910793780.mp3"; 
 
   const playPromiseRef = useRef<Promise<void> | null>(null);
+  const isStoppingRef = useRef(false);
 
   const initAudio = () => {
     if (audioRef.current) return;
@@ -39,6 +39,7 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
   };
 
   const startAudio = async () => {
+    isStoppingRef.current = false;
     initAudio();
     if (!audioRef.current || !audioContextRef.current || !gainNodeRef.current) return;
 
@@ -47,12 +48,22 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
         await audioContextRef.current.resume();
       }
 
-      // Store play promise to handle interruptions
+      // Check if we already have a play promise
+      if (playPromiseRef.current) {
+        await playPromiseRef.current;
+      }
+
       const playPromise = audioRef.current.play();
       playPromiseRef.current = playPromise;
       
       await playPromise;
+      playPromiseRef.current = null;
       
+      if (isStoppingRef.current) {
+        audioRef.current.pause();
+        return;
+      }
+
       setIsPlaying(true);
 
       const ctx = audioContextRef.current;
@@ -60,6 +71,7 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
       gainNodeRef.current.gain.setValueAtTime(gainNodeRef.current.gain.value, ctx.currentTime);
       gainNodeRef.current.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 4);
     } catch (err: any) {
+      playPromiseRef.current = null;
       if (err.name !== 'AbortError') {
         console.error("Audio playback failed:", err);
       }
@@ -67,6 +79,7 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
   };
 
   const stopAudio = async () => {
+    isStoppingRef.current = true;
     if (!audioRef.current || !audioContextRef.current || !gainNodeRef.current) return;
 
     const ctx = audioContextRef.current;
@@ -74,21 +87,17 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
     gainNodeRef.current.gain.setValueAtTime(gainNodeRef.current.gain.value, ctx.currentTime);
     gainNodeRef.current.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.5);
 
-    // Wait for fade out before pausing
     setTimeout(async () => {
-      if (audioRef.current && isPlaying) {
-        // Ensure play promise has resolved or at least try to pause safely
-        if (playPromiseRef.current) {
-          try {
+      if (audioRef.current && isStoppingRef.current) {
+        try {
+          if (playPromiseRef.current) {
             await playPromiseRef.current;
-            audioRef.current.pause();
-          } catch (e) {
-            // play was aborted, which is fine
           }
-        } else {
           audioRef.current.pause();
+          setIsPlaying(false);
+        } catch (e) {
+          // Ignore abort errors
         }
-        setIsPlaying(false);
       }
     }, 1500);
   };
@@ -116,15 +125,10 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
   };
 
   useEffect(() => {
-    const handlePlay = () => {
-      if (!isPlaying) startAudio();
-    };
-    window.addEventListener('play-audio', handlePlay);
+    const handlePlay = () => startAudio();
+    const handleStop = () => stopAudio();
 
-    // Also handle a 'stop-audio' event for transitions if needed
-    const handleStop = () => {
-      if (isPlaying) stopAudio();
-    };
+    window.addEventListener('play-audio', handlePlay);
     window.addEventListener('stop-audio', handleStop);
 
     if (autoPlay) {
@@ -142,7 +146,7 @@ export function AudioPlayer({ autoPlay = false }: { autoPlay?: boolean }) {
         audioContextRef.current.close();
       }
     };
-  }, [isPlaying, autoPlay]);
+  }, [autoPlay]);
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3">
